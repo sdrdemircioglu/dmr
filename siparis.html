@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ULTRA PRO Sipariş Modülü</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.4.21/mammoth.browser.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/4.1.1/tesseract.min.js"></script>
+    
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #f0f2f5; --card-bg: #ffffff; --text: #1e272e; --text-muted: #808e9b;
+            --primary: #0984e3; --success: #00b894; --danger: #d63031; --whatsapp: #25D366; --warning: #f39c12; --border: #dfe6e9; --table-hover: #f1f2f6;
+            --sidebar-width: 320px; --sepet-width: 380px;
+        }
+        body.dark-mode { --bg: #1e272e; --card-bg: #2d3436; --text: #dfe6e9; --text-muted: #b2bec3; --border: #636e72; --table-hover: #353b48; }
+        * { box-sizing: border-box; }
+        
+        html, body { font-family: 'Segoe UI', system-ui, sans-serif; background-color: var(--bg); color: var(--text); margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; }
+        
+        .sidebar { width: var(--sidebar-width); background: var(--card-bg); padding: 25px; display: flex; flex-direction: column; border-right: 1px solid var(--border); overflow-y: auto; }
+        .app-title { font-size: 1.4rem; font-weight: bold; margin: 0 0 20px; color: var(--primary); display: flex; align-items: center; gap: 10px; }
+        
+        .format-selector { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 20px; }
+        .format-btn { padding: 12px 5px; text-align: center; border: 2px solid var(--border); border-radius: 8px; cursor: pointer; font-weight: bold; font-size: 0.85rem; color: var(--text-muted); background: var(--card-bg); }
+        .format-btn.active { border-color: var(--primary); color: var(--primary); background: rgba(9, 132, 227, 0.05); }
+
+        .upload-box { border: 2px dashed var(--primary); padding: 20px 10px; border-radius: 12px; text-align: center; cursor: pointer; background: rgba(9, 132, 227, 0.05); margin-bottom: 15px; }
+        input[type="file"] { display: none; }
+        
+        .settings-group { margin-bottom: 15px; background: var(--bg); padding: 15px; border-radius: 8px; border: 1px solid var(--border); }
+        .settings-group h3 { font-size: 0.95rem; margin: 0 0 10px; color: var(--primary); }
+        .radio-label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; cursor: pointer; font-size: 0.85rem; }
+        .checkbox-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 0.85rem;}
+        .btn-theme { width: 100%; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; background: var(--text); color: var(--card-bg); margin-top: auto; }
+        
+        .main-content { flex: 1; padding: 25px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+        .search-input { width: 100%; padding: 15px 15px 15px 45px; font-size: 1rem; border: 2px solid var(--border); border-radius: 10px; background: var(--card-bg); color: var(--text); outline: none; }
+        
+        /* [DÜZENLEME] Daha akıcı scroll ve mouse wheel tepkisi */
+        .table-wrapper { 
+            flex: 1; 
+            overflow-y: auto; 
+            background: var(--card-bg); 
+            border-radius: 12px; 
+            border: 1px solid var(--border); 
+            margin-top:15px; 
+            min-height: 0; 
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+            contain: layout style paint;
+        }
+        .table-wrapper::-webkit-scrollbar { width: 10px; }
+        .table-wrapper::-webkit-scrollbar-track { background: transparent; }
+        .table-wrapper::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 5px; border: 2px solid var(--card-bg); }
+        .table-wrapper::-webkit-scrollbar-thumb:hover { background: var(--primary); }
+
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; } /* [DÜZENLEME] Sabit tablo yapısı */
+        th, td { padding: 10px 15px; text-align: left; border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        th { background: var(--bg); position: sticky; top: 0; z-index: 5; user-select: none; }
+        tr.product-row:hover { background-color: var(--table-hover); cursor: pointer; } /* [DÜZENLEME] Çift tıklama iması */
+        .price-col { font-weight: bold; color: var(--success); font-size: 1.1rem; }
+        
+        /* [YENİ] Sütun genişliği ayarlama (Excel gibi daraltıp büyütme) */
+        .resize-handle {
+            position: absolute;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 6px;
+            cursor: col-resize;
+            background: transparent;
+            z-index: 10;
+            transition: background 0.2s;
+        }
+        .resize-handle:hover, .resize-handle.active {
+            background: var(--primary);
+        }
+        th { position: relative; }
+        
+        .btn-add { background: var(--success); color: white; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn-add:active { transform: scale(0.9); }
+        .btn-edit { background: var(--warning); color: white; border: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font-weight: bold; margin-right: 5px; transition: 0.2s; }
+        .btn-edit:active { transform: scale(0.9); }
+        
+        /* [DÜZENLEME] Sepet penceresi artık sabit genişlikte, içerik kaydırılabilir */
+        .sepet-sidebar { 
+            width: var(--sepet-width); 
+            min-width: var(--sepet-width); 
+            max-width: var(--sepet-width); 
+            background: var(--card-bg); 
+            padding: 20px; 
+            display: flex; 
+            flex-direction: column; 
+            border-left: 1px solid var(--border); 
+            overflow: hidden; 
+            flex-shrink: 0;
+            flex-grow: 0;
+        }
+        .sepet-title { font-size: 1.2rem; font-weight: bold; margin: 0 0 15px; border-bottom: 2px solid var(--bg); padding-bottom: 10px; white-space: nowrap; }
+        .sepet-items-wrapper { flex: 1; overflow-y: auto; margin-bottom: 15px; min-height: 0; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+        .sepet-items-wrapper::-webkit-scrollbar { width: 6px; }
+        .sepet-items-wrapper::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+        .sepet-item { display: grid; grid-template-columns: 1fr 60px 30px; gap: 10px; border-bottom: 1px solid var(--border); padding: 12px 0; align-items: center; }
+        .sepet-item-name { 
+            font-weight: bold; 
+            font-size: 0.95rem; 
+            margin-bottom: 4px; 
+            word-break: break-word; 
+            overflow-wrap: break-word; 
+            white-space: normal; /* [DÜZENLEME] Uzun isimler alta insin, pencere genişlemesin */
+        }
+        .sepet-item-qty { width: 100%; text-align: center; border: 1px solid var(--border); border-radius: 4px; padding: 4px; background: var(--bg); color:var(--text);}
+        .btn-remove { background: rgba(214, 48, 49, 0.1); border: none; color: var(--danger); cursor: pointer; padding: 8px; border-radius: 6px; }
+
+        .totals-group { background: var(--bg); padding: 15px; border-radius: 10px; flex-shrink: 0; }
+        .total-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight:bold; font-size:0.9rem;}
+        .total-row.grand-total { font-weight: 900; font-size: 1.2rem; color: var(--primary); border-top: 2px solid var(--border); padding-top: 10px; }
+        .calc-input { width: 60px; padding: 4px; text-align: center; border: 1px solid var(--border); border-radius: 6px; font-weight:bold; background:var(--card-bg); color:var(--text);}
+        
+        .sepet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; flex-shrink: 0; }
+        .btn-action { padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; color: white; transition: 0.2s; display:flex; align-items:center; justify-content:center; gap:8px;}
+        .btn-action:active { transform: scale(0.95); }
+        
+        .numpad-modal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.4); z-index:9999; flex-direction:column; align-items:center; justify-content:center; backdrop-filter: none; }
+        .numpad-box { background:var(--card-bg); width:100%; max-width:380px; padding:25px; border-radius:15px; border:4px solid var(--primary); box-shadow: 0 15px 50px rgba(0,0,0,0.6); }
+        .numpad-btn { padding: 15px; font-size: 1.8rem; font-weight: bold; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); cursor: pointer; }
+        .numpad-btn:active { background: var(--border); transform: scale(0.95); }
+        
+        .edit-input { width: 100%; padding: 12px; font-size: 1rem; border: 2px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text); outline: none; margin-bottom: 15px;}
+        .edit-input:focus { border-color: var(--primary); }
+        
+        #loading { display: none; text-align: center; padding: 20px; color: var(--primary); font-weight: bold; background:rgba(9, 132, 227, 0.1); border-radius:10px; margin-bottom:10px;}
+        .toast { position: fixed; bottom: 20px; right: 20px; background: var(--text); color: var(--card-bg); padding: 12px 24px; border-radius: 8px; transform: translateY(100px); opacity: 0; transition: all 0.3s; z-index: 1000; font-weight:bold;}
+        .toast.show { transform: translateY(0); opacity: 1; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h1 class="app-title"><i class="fas fa-file-invoice-dollar"></i> Sipariş Modülü</h1>
+    
+    <div class="settings-group" style="background: rgba(9, 132, 227, 0.1); border-color: var(--primary);">
+        <h3><i class="fas fa-tags"></i> Genel Liste İskontosu (%)</h3>
+        <input type="number" id="genelListeIskonto" class="search-input" style="padding: 10px;" value="0" min="0" max="100" oninput="renderTable()">
+    </div>
+
+    <div class="format-selector">
+        <div class="format-btn active" data-type="pdf" onclick="setFormat('pdf')">PDF</div>
+        <div class="format-btn" data-type="excel" onclick="setFormat('excel')">Excel</div>
+        <div class="format-btn" data-type="word" onclick="setFormat('word')">Word</div>
+        <div class="format-btn" data-type="image" onclick="setFormat('image')">Resim</div>
+        <div class="format-btn" data-type="json" onclick="setFormat('json')">JSON</div>
+    </div>
+
+    <div class="settings-group" id="pdfSettings">
+        <h3>PDF Sayfa Modu</h3>
+        <label class="radio-label"><input type="radio" name="pdfMode" value="double" checked> Çift Sütun (Ortadan Bölük)</label>
+        <label class="radio-label"><input type="radio" name="pdfMode" value="single"> Tek Sütun (Tam Sayfa)</label>
+    </div>
+
+    <label class="upload-box">
+        <input type="file" id="fileInput">
+        <i class="fas fa-cloud-upload-alt" style="font-size:2rem; color:var(--primary); display:block; margin-bottom:5px;"></i>
+        <div style="font-weight: bold;" id="uploadText">Yeni Dosya Yükle</div>
+    </label>
+
+    <!-- [YENİ] Tablo sütunlarını açıp kapatma tikleri -->
+    <div class="settings-group">
+        <h3><i class="fas fa-eye"></i> Tablo Sütunları</h3>
+        <div class="checkbox-grid">
+            <label><input type="checkbox" id="showKodu" checked onchange="renderTableHeader(); renderTable();"> Kodu</label>
+            <label><input type="checkbox" id="showAdi" checked onchange="renderTableHeader(); renderTable();"> Ürün Adı</label>
+            <label><input type="checkbox" id="showFiyat" checked onchange="renderTableHeader(); renderTable();"> Liste Fiyatı</label>
+            <label><input type="checkbox" id="showIslem" checked onchange="renderTableHeader(); renderTable();"> İşlem</label>
+        </div>
+    </div>
+
+    <div class="settings-group">
+        <h3>Veri Sütunlarını Gizle (Okuma)</h3>
+        <div class="checkbox-grid">
+            <label><input type="checkbox" id="col1" checked> 1. Sütun</label>
+            <label><input type="checkbox" id="col2" checked> 2. Sütun</label>
+            <label><input type="checkbox" id="col3" checked> 3. Sütun</label>
+            <label><input type="checkbox" id="col4" checked> 4. Sütun</label>
+        </div>
+    </div>
+    
+    <button class="btn-theme" onclick="temizleVeSifirla()" style="background:var(--danger); margin-bottom:10px;">Yüklü Listeyi Sil</button>
+    <button class="btn-theme" onclick="toggleTheme()">Temayı Değiştir</button>
+</div>
+
+<div class="main-content">
+    <div style="position:relative;">
+        <i class="fas fa-search" style="position:absolute; left:15px; top:18px; color:gray;"></i>
+        <input type="text" id="searchInput" class="search-input" placeholder="Ürün arayın...">
+    </div>
+    <div id="loading"><i class="fas fa-cog fa-spin"></i> Dosya analiz ediliyor...</div>
+    <div class="table-wrapper">
+        <table id="priceTable">
+            <thead id="tableHead">
+                <tr>
+                    <th>Kodu<div class="resize-handle" data-col="0"></div></th>
+                    <th>Ürün Adı<div class="resize-handle" data-col="1"></div></th>
+                    <th>Liste Fiyatı<div class="resize-handle" data-col="2"></div></th>
+                    <th style="width: 100px; text-align: center;">İşlem</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<div class="sepet-sidebar">
+    <h2 class="sepet-title"><i class="fas fa-shopping-basket"></i> Sipariş Sepeti</h2>
+    <div class="sepet-items-wrapper" id="sepetItemsWrapper"></div>
+    <div class="totals-group">
+        <div class="total-row"><span>Ara Toplam:</span> <strong id="araToplam">0,00 ₺</strong></div>
+        <div class="total-row"><span>Sepet İskonto (%):</span> <input type="number" id="iskontoOran" class="calc-input" value="0" min="0" oninput="updateSepetTotals()"></div>
+        <div class="total-row"><span>KDV (%):</span> <input type="number" id="kdvOran" class="calc-input" value="0" min="0" oninput="updateSepetTotals()"></div>
+        <div class="total-row grand-total"><span>NET TOPLAM:</span> <span id="grandTotal">0,00 ₺</span></div>
+    </div>
+    <div class="sepet-actions">
+        <button class="btn-action" style="background: var(--primary); grid-column: 1 / -1; padding: 15px; font-size: 1.1rem;" onclick="aktarAnaPos()"><i class="fas fa-paper-plane"></i> Ana POS'a Aktar</button>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; grid-column: 1 / -1;">
+            <button class="btn-action" style="background: var(--whatsapp); font-size: 0.9rem;" onclick="sendWhatsApp(true)"><i class="fab fa-whatsapp"></i> Fiyatlı</button>
+            <button class="btn-action" style="background: #128C7E; font-size: 0.9rem;" onclick="sendWhatsApp(false)"><i class="fab fa-whatsapp"></i> Fiyatsız</button>
+        </div>
+        <button class="btn-action" style="background:#2d3436;" onclick="printStudio()"><i class="fas fa-print"></i> Yazdır</button>
+        <button class="btn-action" style="background:var(--danger);" onclick="clearSepet()"><i class="fas fa-trash"></i> Sıfırla</button>
+    </div>
+</div>
+
+<div id="priceModal" class="numpad-modal">
+    <div class="numpad-box">
+        <p id="modalProductName" style="text-align:center; color:var(--text); margin:0 0 15px 0; font-size:1.1rem; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Ürün İsmi</p>
+        <input type="text" id="modalPriceInput" readonly style="width:100%; padding:15px; font-size:2.5rem; text-align:center; border:none; border-bottom:3px solid var(--primary); background:var(--bg); color:var(--primary); font-weight:900; outline:none; margin-bottom:20px; font-family:monospace; border-radius:8px;">
+        <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:20px;">
+            <button onclick="fiyatTusla('7')" class="numpad-btn">7</button>
+            <button onclick="fiyatTusla('8')" class="numpad-btn">8</button>
+            <button onclick="fiyatTusla('9')" class="numpad-btn">9</button>
+            <button onclick="fiyatTusla('4')" class="numpad-btn">4</button>
+            <button onclick="fiyatTusla('5')" class="numpad-btn">5</button>
+            <button onclick="fiyatTusla('6')" class="numpad-btn">6</button>
+            <button onclick="fiyatTusla('1')" class="numpad-btn">1</button>
+            <button onclick="fiyatTusla('2')" class="numpad-btn">2</button>
+            <button onclick="fiyatTusla('3')" class="numpad-btn">3</button>
+            <button onclick="fiyatSil()" class="numpad-btn" style="background:var(--danger); color:white; border-color:var(--danger);">C</button>
+            <button onclick="fiyatTusla('0')" class="numpad-btn">0</button>
+            <button onclick="fiyatTusla('.')" class="numpad-btn">.</button>
+        </div>
+        <div style="display:flex; gap:15px;">
+            <button style="flex:1; padding:20px; border:none; border-radius:10px; font-size:1.2rem; font-weight:bold; cursor:pointer; background:var(--text-muted); color:white;" onclick="closePriceModal()">İPTAL</button>
+            <button style="flex:1; padding:20px; border:none; border-radius:10px; font-size:1.2rem; font-weight:bold; cursor:pointer; background:var(--success); color:white;" onclick="confirmPriceModal()">EKLE (Enter)</button>
+        </div>
+    </div>
+</div>
+
+<div id="editProductModal" class="numpad-modal">
+    <div class="numpad-box" style="max-width: 400px; padding: 30px;">
+        <h3 style="text-align:center; color:var(--primary); margin-top:0; font-size:1.4rem;"><i class="fas fa-edit"></i> Ürünü Düzenle</h3>
+        
+        <label style="font-weight:bold; font-size:0.9rem; color:var(--text-muted);">Barkod / Kodu:</label>
+        <input type="text" id="editKodu" class="edit-input">
+        
+        <label style="font-weight:bold; font-size:0.9rem; color:var(--text-muted);">Ürün Adı:</label>
+        <input type="text" id="editAdi" class="edit-input">
+        
+        <label style="font-weight:bold; font-size:0.9rem; color:var(--text-muted);">Liste Fiyatı (₺):</label>
+        <input type="number" id="editFiyat" class="edit-input" style="font-size:1.3rem; font-weight:bold; color:var(--success);">
+        
+        <div style="display:flex; gap:15px; margin-top:10px;">
+            <button style="flex:1; padding:15px; border:none; border-radius:8px; background:var(--text-muted); color:white; cursor:pointer; font-weight:bold;" onclick="closeEditModal()">İPTAL</button>
+            <button style="flex:1; padding:15px; border:none; border-radius:8px; background:var(--primary); color:white; cursor:pointer; font-weight:bold;" onclick="saveEditModal()">KAYDET</button>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+
+    let currentFormat = 'pdf';
+    let globalData = [];
+    let sepet = [];
+    let activeProductForModal = null;
+    let editItemOriginalCode = null;
+    let searchTimeout;
+
+    // [YENİ] Sütun resize state
+    let isResizing = false;
+    let currentResizeCol = null;
+    let startX = 0;
+    let startWidth = 0;
+
+    window.addEventListener('DOMContentLoaded', () => {
+        let savedData = localStorage.getItem('sdr_loaded_list');
+        if(savedData) { 
+            globalData = JSON.parse(savedData); 
+            buildSearchCache(); // [YENİ] Arama önbelleği oluştur
+            renderTable(); 
+        } 
+        initResizeHandles(); // [YENİ] Resize başlat
+    });
+
+    function showToast(msg) { const t = document.getElementById('toast'); t.innerHTML = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 2000); }
+    function toggleTheme() { document.body.classList.toggle('dark-mode'); }
+    
+    function setFormat(t) { 
+        currentFormat = t; 
+        document.querySelectorAll('.format-btn').forEach(b => b.classList.remove('active')); 
+        document.querySelector(`.format-btn[data-type="${t}"]`).classList.add('active'); 
+        
+        document.getElementById('pdfSettings').style.display = (t === 'pdf') ? 'block' : 'none';
+        
+        const fileInput = document.getElementById('fileInput');
+        if(t === 'pdf') fileInput.accept = ".pdf";
+        else if(t === 'excel') fileInput.accept = ".xlsx, .xls, .csv";
+        else if(t === 'word') fileInput.accept = ".docx";
+        else if(t === 'image') fileInput.accept = "image/*";
+        else if(t === 'json') fileInput.accept = ".json";
+    }
+
+    function parsePriceValue(val) {
+        if (!val) return 0; let str = String(val).replace(/[^0-9.,]/g, '').trim();
+        if (str.includes('.') && str.includes(',')) { let d = str.lastIndexOf('.'), c = str.lastIndexOf(','); if (c > d) str = str.replace(/\./g, '').replace(',', '.'); else str = str.replace(/,/g, ''); } 
+        else if (str.includes(',')) str = str.replace(',', '.');
+        return parseFloat(str) || 0;
+    }
+
+    // [YENİ] Arama performansı için önbellek
+    function buildSearchCache() {
+        globalData.forEach(item => {
+            item._search = (item.kodu + ' ' + item.adi).toLowerCase();
+        });
+    }
+
+    document.getElementById('fileInput').addEventListener('change', async function(e) {
+        const file = e.target.files[0]; if (!file) return;
+        document.getElementById('loading').style.display = 'block'; 
+        document.getElementById('tableBody').innerHTML = '';
+        globalData = [];
+        
+        try {
+            if(currentFormat === 'pdf') {
+                const mode = document.querySelector('input[name="pdfMode"]:checked').value;
+                globalData = await extractPDF(file, mode);
+            }
+            else if(currentFormat === 'excel') globalData = await extractExcel(file);
+            else if(currentFormat === 'word') globalData = await extractWord(file);
+            else if(currentFormat === 'image') {
+                document.getElementById('loading').innerHTML = '<i class="fas fa-camera fa-spin"></i> Resim okunuyor...';
+                globalData = await extractImage(file);
+            }
+            else if(currentFormat === 'json') {
+                globalData = await extractJSON(file);
+            }
+            
+            buildSearchCache(); // [YENİ] Yüklemeden sonra önbellek oluştur
+            
+            localStorage.setItem('sdr_loaded_list', JSON.stringify(globalData));
+            renderTable(); 
+            showToast("<i class='fas fa-check'></i> Liste Yüklendi!");
+        } catch(err) { 
+            alert("Hata oluştu."); console.error(err);
+        } finally { 
+            document.getElementById('loading').style.display = 'none'; 
+            e.target.value = ''; 
+        }
+    });
+
+    async function extractPDF(file, mode) { const pdf = await pdfjsLib.getDocument({data: await file.arrayBuffer()}).promise; let data = []; for (let p = 1; p <= pdf.numPages; p++) { const page = await pdf.getPage(p); const view = page.getViewport({scale: 1}); const text = await page.getTextContent(); let rawData = {0:{}, 1:{}}; text.items.forEach(item => { let y = Math.round(item.transform[5]), x = item.transform[4], s = item.str.trim(); if (!s) return; let colIndex = (mode === 'double' && x > view.width/2) ? 1 : 0; if (!rawData[colIndex][y]) rawData[colIndex][y] = []; rawData[colIndex][y].push({t: s, x: x}); }); [0, 1].forEach(c => { Object.keys(rawData[c]).sort((a,b)=>b-a).forEach(y => { let items = rawData[c][y].sort((a,b)=>a.x-b.x).map(i=>i.t); if (items.length >= 2) processLine(items, data); }); }); } return data; }
+    async function extractExcel(file) { return new Promise((resolve) => { const reader = new FileReader(); reader.onload = function(e) { const workbook = XLSX.read(new Uint8Array(e.target.result), {type: 'array'}); const json = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], {header: 1}); let results = []; json.forEach(row => { let cleanRow = (row || []).filter(cell => cell !== undefined && cell !== null && cell !== ""); if(cleanRow.length >= 2) processLine(cleanRow, results); }); resolve(results); }; reader.readAsArrayBuffer(file); }); }
+    async function extractWord(file) { return new Promise((resolve) => { const reader = new FileReader(); reader.onload = function(e) { mammoth.extractRawText({arrayBuffer: e.target.result}).then(res => { let results = []; res.value.split('\n').forEach(line => { let parts = line.split(/\s{2,}|\t/).filter(p => p.trim() !== ''); if(parts.length >= 2) processLine(parts, results); }); resolve(results); }); }; reader.readAsArrayBuffer(file); }); }
+    async function extractImage(file) { const result = await Tesseract.recognize(file, 'tur'); let results = []; result.data.text.split('\n').forEach(line => { let parts = line.split(/\s{2,}|\t/).filter(p => p.trim() !== ''); if(parts.length < 2) parts = line.split(' '); if(parts.length >= 2) processLine(parts, results); }); return results; }
+    function processLine(itemsArr, dataArr) { let filteredItems = []; for (let i = 0; i < itemsArr.length; i++) { let cb = document.getElementById('col' + (i + 1)); if (cb && !cb.checked) continue; filteredItems.push(itemsArr[i]); } if (filteredItems.length < 2) return; let kodu = String(filteredItems[0]).trim(); let fiyatiRaw = String(filteredItems[filteredItems.length-1]).trim(); let adi = filteredItems.slice(1, -1).join(" ").trim() || "İsimsiz Ürün"; let purePrice = parsePriceValue(fiyatiRaw); if (purePrice > 0 && !kodu.toLowerCase().includes("kodu") && !fiyatiRaw.toLowerCase().includes("fiyat")) { dataArr.push({ kodu, adi, purePrice }); } }
+    
+    async function extractJSON(file) { 
+        return new Promise((resolve) => { 
+            const reader = new FileReader(); 
+            reader.onload = function(e) { 
+                try { 
+                    const parsedData = JSON.parse(e.target.result); 
+                    let results = []; 
+                    let dataArray = [];
+
+                    if (Array.isArray(parsedData)) { 
+                        dataArray = parsedData; 
+                    } else if (typeof parsedData === 'object' && parsedData !== null) {
+                        let foundArray = Object.values(parsedData).find(val => Array.isArray(val));
+                        if (foundArray) {
+                            dataArray = foundArray;
+                        } else {
+                            dataArray = Object.values(parsedData);
+                        }
+                    } 
+                    
+                    dataArray.forEach((item, index) => { 
+                        if (typeof item !== 'object' || item === null) return;
+                        let keys = Object.keys(item);
+                        let getVal = (possibleKeys) => {
+                            let foundKey = keys.find(k => possibleKeys.some(pk => pk.toLowerCase() === k.toLowerCase().replace(/[^a-z0-9]/g, '')));
+                            return foundKey ? item[foundKey] : null;
+                        };
+
+                        let kodu = String(getVal(['kodu', 'barkod', 'id', 'barcode', 'stokkodu', 'no']) || "").trim(); 
+                        let adi = String(getVal(['adi', 'urun', 'isim', 'name', 'urunadi', 'stokadi', 'title', 'aciklama']) || "İsimsiz Ürün").trim(); 
+                        let purePriceRaw = getVal(['pureprice', 'fiyat', 'price', 'satisfiyati', 'tutar', 'satis']);
+                        let purePrice = parsePriceValue(purePriceRaw); 
+                        if (kodu === "") kodu = "JSON-" + (index + 1);
+                        if (adi !== "İsimsiz Ürün" || purePrice > 0) { 
+                            results.push({ kodu, adi, purePrice }); 
+                        } 
+                    }); 
+                    
+                    resolve(results); 
+                } catch (err) { 
+                    alert("JSON dosyası okunamadı veya formatı hatalı."); 
+                    console.error(err); 
+                    resolve([]); 
+                } 
+            }; 
+            reader.readAsText(file); 
+        }); 
+    }
+
+    function getDiscountedPrice(purePrice) { return purePrice * (1 - ((parseFloat(document.getElementById('genelListeIskonto').value) || 0) / 100)); }
+
+    // [YENİ] Tablo başlığını dinamik oluştur (Sütun gizleme için)
+    function renderTableHeader() {
+        let showKodu = document.getElementById('showKodu').checked;
+        let showAdi = document.getElementById('showAdi').checked;
+        let showFiyat = document.getElementById('showFiyat').checked;
+        let showIslem = document.getElementById('showIslem').checked;
+        
+        let html = '<tr>';
+        if (showKodu) html += '<th>Kodu<div class="resize-handle" data-col="0"></div></th>';
+        if (showAdi) html += '<th>Ürün Adı<div class="resize-handle" data-col="1"></div></th>';
+        if (showFiyat) html += '<th>Liste Fiyatı<div class="resize-handle" data-col="2"></div></th>';
+        if (showIslem) html += '<th style="width: 100px; text-align: center;">İşlem</th>';
+        html += '</tr>';
+        
+        document.getElementById('tableHead').innerHTML = html;
+        initResizeHandles(); // Yeni handle'ları aktif et
+    }
+
+    function renderTable() {
+        const body = document.getElementById('tableBody'); 
+        body.innerHTML = '';
+        
+        // [YENİ] Sütun görünürlük kontrolü
+        let showKodu = document.getElementById('showKodu').checked;
+        let showAdi = document.getElementById('showAdi').checked;
+        let showFiyat = document.getElementById('showFiyat').checked;
+        let showIslem = document.getElementById('showIslem').checked;
+        
+        const query = document.getElementById('searchInput').value.toLowerCase().trim();
+        let filtered = globalData;
+        
+        // [DÜZENLEME] Önbellekli ve hızlı arama
+        if(query) { 
+            filtered = globalData.filter(i => i._search && i._search.includes(query)); 
+        }
+        
+        if(filtered.length === 0) return;
+        
+        const fragment = document.createDocumentFragment(); 
+        const limit = filtered.length > 1000 ? 1000 : filtered.length; 
+        
+        for(let i=0; i<limit; i++) {
+            let item = filtered[i];
+            let listPrice = getDiscountedPrice(item.purePrice);
+            const tr = document.createElement('tr'); 
+            tr.className = 'product-row';
+            
+            // [YENİ] Çift tıklama ile direkt sepete ekleme
+            tr.ondblclick = function() {
+                addToCartDirect(item.kodu);
+            };
+            
+            let html = '';
+            if(showKodu) html += `<td style="color:var(--text-muted); font-family:monospace;">${item.kodu}</td>`;
+            if(showAdi) html += `<td style="font-weight:bold; color:var(--primary);">${item.adi}</td>`;
+            if(showFiyat) html += `<td class="price-col">${listPrice.toFixed(2)} ₺</td>`;
+            if(showIslem) html += `
+                <td style="text-align:center; white-space:nowrap;">
+                    <button class="btn-edit" onclick="event.stopPropagation(); openEditModal('${item.kodu}')" title="Düzenle"><i class="fas fa-pen"></i></button>
+                    <button class="btn-add" onclick="event.stopPropagation(); openPriceModal('${item.kodu}')" title="Sepete Ekle"><i class="fas fa-plus"></i></button>
+                </td>`;
+            
+            tr.innerHTML = html;
+            fragment.appendChild(tr);
+        }
+        body.appendChild(fragment);
+    }
+
+    // [DÜZENLEME] Daha uzun debounce (500ms) ile arama kasmasını önleme
+    document.getElementById('searchInput').addEventListener('input', () => { 
+        clearTimeout(searchTimeout); 
+        searchTimeout = setTimeout(renderTable, 500); 
+    });
+    
+    function temizleVeSifirla() { 
+        if(confirm("Yüklü olan ürün listesi silinsin mi?")) { 
+            localStorage.removeItem('sdr_loaded_list'); 
+            globalData = []; 
+            renderTable(); 
+        } 
+    }
+
+    /* [YENİ] Çift tıklama ile sepete anında ekleme */
+    function addToCartDirect(kodu) {
+        const item = globalData.find(i => i.kodu === kodu);
+        if (!item) return;
+        
+        let price = getDiscountedPrice(item.purePrice);
+        const ex = sepet.find(i => i.kodu === item.kodu && i.purePrice === price);
+        if(ex) {
+            ex.qty++;
+        } else {
+            sepet.push({...item, purePrice: price, qty: 1});
+        }
+        renderSepet();
+        showToast(`<i class='fas fa-cart-plus'></i> ${item.adi.substring(0,20)}... Sepete Eklendi!`);
+    }
+
+    /* --- ÜRÜN DÜZENLEME --- */
+    function openEditModal(kodu) {
+        const item = globalData.find(i => i.kodu === kodu);
+        if (!item) return;
+        editItemOriginalCode = kodu;
+        document.getElementById('editKodu').value = item.kodu;
+        document.getElementById('editAdi').value = item.adi;
+        document.getElementById('editFiyat').value = item.purePrice;
+        document.getElementById('editProductModal').style.display = 'flex';
+        document.getElementById('editAdi').focus();
+    }
+    
+    function closeEditModal() {
+        document.getElementById('editProductModal').style.display = 'none';
+        editItemOriginalCode = null;
+    }
+    
+    function saveEditModal() {
+        const kodu = document.getElementById('editKodu').value.trim();
+        const adi = document.getElementById('editAdi').value.trim();
+        const fyt = parseFloat(document.getElementById('editFiyat').value);
+        
+        if (!kodu || !adi || isNaN(fyt)) { alert("Lütfen boş alan bırakmayın."); return; }
+        
+        const idx = globalData.findIndex(i => i.kodu === editItemOriginalCode);
+        if (idx > -1) {
+            globalData[idx].kodu = kodu;
+            globalData[idx].adi = adi;
+            globalData[idx].purePrice = fyt;
+            globalData[idx]._search = (kodu + ' ' + adi).toLowerCase(); // [YENİ] Arama önbelleğini güncelle
+            
+            localStorage.setItem('sdr_loaded_list', JSON.stringify(globalData));
+            renderTable();
+            closeEditModal();
+            showToast("<i class='fas fa-check'></i> Ürün Başarıyla Güncellendi!");
+        }
+    }
+
+    /* --- NUMARATÖR KONTROLLERİ --- */
+    function openPriceModal(kodu) {
+        activeProductForModal = globalData.find(i => i.kodu === kodu);
+        document.getElementById('modalProductName').innerText = activeProductForModal.adi;
+        let inp = document.getElementById('modalPriceInput');
+        inp.value = getDiscountedPrice(activeProductForModal.purePrice).toFixed(2);
+        inp.dataset.cleared = "false";
+        document.getElementById('priceModal').style.display = 'flex';
+    }
+    function closePriceModal() { document.getElementById('priceModal').style.display = 'none'; activeProductForModal = null; }
+    function fiyatTusla(val) { let inp = document.getElementById('modalPriceInput'); if(inp.dataset.cleared === "false") { inp.value = ""; inp.dataset.cleared = "true"; } if (val === '.' && inp.value.includes('.')) return; inp.value += val; }
+    function fiyatSil() { document.getElementById('modalPriceInput').value = ""; }
+    function confirmPriceModal() { let val = parseFloat(document.getElementById('modalPriceInput').value); if(isNaN(val) || val < 0) { alert("Geçerli fiyat girin!"); return; } const ex = sepet.find(i => i.kodu === activeProductForModal.kodu && i.purePrice === val); if(ex) ex.qty++; else sepet.push({...activeProductForModal, purePrice: val, qty: 1}); renderSepet(); closePriceModal(); }
+
+    // --- KLAVYE DİNLEYİCİSİ ---
+    document.addEventListener('keydown', function(e) {
+        const modal = document.getElementById('priceModal');
+        if (modal.style.display === 'flex') {
+            if (e.key >= '0' && e.key <= '9') { 
+                e.preventDefault(); 
+                fiyatTusla(e.key); 
+            }
+            else if (e.key === '.' || e.key === ',') { 
+                e.preventDefault(); 
+                fiyatTusla('.'); 
+            }
+            else if (e.key === 'Backspace') { 
+                e.preventDefault(); 
+                let inp = document.getElementById('modalPriceInput');
+                if (inp.dataset.cleared === "false") { 
+                    inp.value = ""; 
+                    inp.dataset.cleared = "true"; 
+                } else { 
+                    inp.value = inp.value.slice(0, -1); 
+                }
+            }
+            else if (e.key === 'Enter') { 
+                e.preventDefault(); 
+                confirmPriceModal(); 
+            }
+            else if (e.key === 'Escape') { 
+                e.preventDefault(); 
+                closePriceModal(); 
+            }
+        }
+    });
+
+    /* [YENİ] Sütun genişliği ayarlama sistemi (Excel gibi) */
+    function initResizeHandles() {
+        document.querySelectorAll('.resize-handle').forEach(handle => {
+            handle.addEventListener('mousedown', function(e) {
+                isResizing = true;
+                currentResizeCol = this.parentElement;
+                startX = e.pageX;
+                startWidth = currentResizeCol.offsetWidth;
+                this.classList.add('active');
+                document.body.style.cursor = 'col-resize';
+                document.body.style.userSelect = 'none';
+                e.preventDefault();
+            });
+        });
+    }
+
+    document.addEventListener('mousemove', function(e) {
+        if (!isResizing || !currentResizeCol) return;
+        let newWidth = startWidth + (e.pageX - startX);
+        if (newWidth > 60) {
+            currentResizeCol.style.width = newWidth + 'px';
+            // Tablo düzeni bozulmasın diye tüm hücrelere aynı genişliği ver
+            let colIndex = Array.from(currentResizeCol.parentElement.children).indexOf(currentResizeCol);
+            let table = document.getElementById('priceTable');
+            // th ve td'ler için genişliği senkronize tut
+            table.querySelectorAll(`tr > *:nth-child(${colIndex + 1})`).forEach(cell => {
+                cell.style.width = newWidth + 'px';
+                cell.style.minWidth = newWidth + 'px';
+            });
+        }
+    });
+
+    document.addEventListener('mouseup', function() {
+        if (isResizing) {
+            isResizing = false;
+            if (currentResizeCol) {
+                let handle = currentResizeCol.querySelector('.resize-handle');
+                if(handle) handle.classList.remove('active');
+            }
+            currentResizeCol = null;
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
+        }
+    });
+
+    function renderSepet() {
+        const w = document.getElementById('sepetItemsWrapper'); w.innerHTML = '';
+        sepet.forEach(i => { w.innerHTML += `<div class="sepet-item"><div><div class="sepet-item-name">${i.adi}</div><div style="color:var(--success); font-weight:bold;">${i.purePrice.toFixed(2)} ₺</div></div><input type="number" class="sepet-item-qty" value="${i.qty}" min="1" oninput="updateQty('${i.kodu}', this.value, ${i.purePrice})"><button class="btn-remove" onclick="delSepet('${i.kodu}', ${i.purePrice})"><i class="fas fa-trash"></i></button></div>`; });
+        updateSepetTotals();
+    }
+    function updateQty(kodu, val, fyt) { const ex = sepet.find(i => i.kodu === kodu && i.purePrice == fyt); if(ex) { ex.qty = parseInt(val) || 1; updateSepetTotals(); } }
+    function delSepet(kodu, fyt) { sepet = sepet.filter(i => !(i.kodu === kodu && i.purePrice == fyt)); renderSepet(); }
+    function clearSepet() { sepet = []; renderSepet(); }
+
+    function updateSepetTotals() {
+        let isko = parseFloat(document.getElementById('iskontoOran').value) || 0;
+        let kdv = parseFloat(document.getElementById('kdvOran').value) || 0;
+        let ara = sepet.reduce((sum, i) => sum + (i.purePrice * i.qty), 0);
+        let indirimliAra = ara - (ara * (isko / 100));
+        let vergi = indirimliAra * (kdv / 100); 
+        document.getElementById('araToplam').innerText = ara.toFixed(2) + " ₺";
+        document.getElementById('grandTotal').innerText = (indirimliAra + vergi).toFixed(2) + " ₺";
+    }
+
+    function sendWhatsApp(fiyatliMi) {
+        if(!sepet.length) { showToast("Gönderilecek ürün yok!"); return; }
+        
+        let msg = "*📦 YENİ SİPARİŞ LİSTESİ*\n\n";
+        sepet.forEach(i => {
+            msg += `🔸 *${i.adi}*\n`;
+            if (fiyatliMi) {
+                msg += `    ${i.qty} Adet x ${i.purePrice.toFixed(2)} ₺ = ${(i.purePrice * i.qty).toFixed(2)} ₺\n\n`;
+            } else {
+                msg += `    ${i.qty} Adet\n\n`; 
+            }
+        });
+        
+        if (fiyatliMi) {
+            msg += `➖ *Ara Toplam:* ${document.getElementById('araToplam').innerText}\n`;
+            let isko = document.getElementById('iskontoOran').value;
+            if(isko > 0) msg += `📉 *İndirim:* %${isko}\n`;
+            let kdv = document.getElementById('kdvOran').value;
+            if(kdv > 0) msg += `🧾 *KDV:* %${kdv}\n`;
+            msg += `\n💰 *NET TOPLAM: ${document.getElementById('grandTotal').innerText}*`;
+        }
+        
+        window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+    }
+
+    function aktarAnaPos() {
+        if(!sepet.length) { showToast("Aktarılacak ürün yok!"); return; }
+        let basarili = false;
+
+        try {
+            if (window.parent && typeof window.parent.sepeteEkle === 'function') {
+                sepet.forEach(item => {
+                    let aktarimUrunu = { Barkod: item.kodu, Urun: item.adi, Fiyat: item.purePrice, Adet: item.qty };
+                    for(let i=0; i < item.qty; i++) { window.parent.sepeteEkle(aktarimUrunu); }
+                });
+                basarili = true;
+                if (typeof window.parent.modalKapat === 'function') window.parent.modalKapat('modalSiparis');
+            }
+        } catch(e) { console.log(e); }
+
+        if (!basarili) {
+            let aktarimData = sepet.map(item => ({ Barkod: item.kodu, Urun: item.adi, Fiyat: item.purePrice, Adet: item.qty }));
+            try {
+                if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({ type: 'SDR_AKTARIM_YENI', payload: aktarimData }, '*');
+                    basarili = true;
+                }
+            } catch(e){}
+        }
+
+        showToast("<i class='fas fa-check'></i> Ana POS'a Gönderildi!");
+        setTimeout(() => { clearSepet(); }, 1000);
+    }
+
+    function printStudio() {
+        if(!sepet.length) { showToast("Sepet Boş!"); return; }
+        let printHTML = `<html><head><style>@media print { .no-print { display: none !important; } body { margin: 0; background: #fff; } .paper { box-shadow: none !important; margin:0 !important; } } body { font-family: sans-serif; background: #e2e8f0; display: flex; margin: 0; height: 100vh; overflow: hidden; } .sidebar { width: 300px; background: #1e293b; color:white; padding: 20px; box-sizing: border-box; display:flex; flex-direction:column; gap:15px;} .preview { flex-grow: 1; overflow-y: auto; display: flex; justify-content: center; padding: 40px; } .paper { background: #fff; color:#000; padding: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); width: 80mm; font-size: 14px; box-sizing: border-box; margin: 0 auto; min-height:50px;} label { font-size:13px; font-weight:bold; color:#cbd5e1; display:block; margin-bottom:5px; } select, input { width: 100%; padding: 10px; border-radius: 6px; border: none; font-size:14px; } .btn { background: #3b82f6; color: white; border: none; padding: 15px; font-weight: bold; font-size: 16px; border-radius: 8px; cursor: pointer; margin-top: auto; } .f-title { text-align:center; font-weight:bold; font-size:1.2em; border-bottom:1px dashed #000; padding-bottom:10px; margin-bottom:10px;} .f-item { display:flex; justify-content:space-between; margin-bottom:5px; } .f-totals { border-top:1px dashed #000; margin-top:10px; padding-top:10px; } .f-grand { font-size:1.3em; font-weight:bold; margin-top:5px; border-top:2px solid #000; padding-top:5px;}</style></head><body><div class="sidebar no-print"><h2 style="margin:0 0 10px 0;">🖨️ Fiş Ayarları</h2><div><label>Kağıt Boyutu</label><select onchange="document.getElementById('paper').style.width = this.value"><option value="80mm">80mm</option><option value="58mm">58mm</option><option value="210mm">A4 Kağıdı</option></select></div><div><label>Yazı Büyüklüğü (px)</label><input type=\"number\" value=\"14\" oninput=\"document.getElementById('paper').style.fontSize = this.value + 'px'\"></div><div><label>Kenar Boşluğu (px)</label><input type=\"number\" value=\"15\" oninput=\"document.getElementById('paper').style.padding = this.value + 'px'\"></div><button class=\"btn\" onclick=\"window.print()\">Hemen Yazdır</button></div><div class="preview"><div class=\"paper\" id=\"paper\"><div class=\"f-title\">SİPARİŞ FİŞİ</div>`;
+        sepet.forEach(i => { printHTML += `<div style=\"font-weight:bold; margin-top:5px;\">${i.adi}</div><div class=\"f-item\"><span>${i.qty} x ${i.purePrice.toFixed(2)}</span><span>${(i.purePrice*i.qty).toFixed(2)} ₺</span></div>`; });
+        printHTML += `<div class=\"f-totals\"><div class=\"f-item\"><span>Ara Toplam:</span><span>${document.getElementById('araToplam').innerText}</span></div><div class=\"f-item f-grand\"><span>TOPLAM:</span><span>${document.getElementById('grandTotal').innerText}</span></div></div></div></div></body></html>`;
+        let w = window.open('','_blank'); w.document.write(printHTML); w.document.close();
+    }
+</script>
+</body>
+</html>
